@@ -1,11 +1,12 @@
-// Project Spaces: per-machine templates (name, folder, optional command) listed above t3's Spaces.
-// Click a project to go to its space, or, when it has none, to make one from the template.
+// Project Spaces: per-machine templates (name, folder, optional command, optional remote machine) listed above t3's Spaces.
+// Click a project to go to its space, or, when it has none, to make one from the template (on its machine, if remote).
+// The list is this computer's own; a project with "machine" points at a space on that machine (`hc machine ls`).
 // Templates live in ~/.config/herdr-app/project-spaces/projects.json (this machine only, never in git).
 // The helpers under ./t3/ are copied from t3-spaces by install.sh, so the rows look like t3's.
 
-import { View, div } from "gpui-kit";
+import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { checking, spaces, panes, focused, run, exec, notify, theme, shared, setShared, layout, appHome, home, readTextFile, writeTextFile, watchFolder, nextCommand, openOverlay } from "herdr";
+import { checking, spaces, machines, panes, focused, run, exec, notify, theme, shared, setShared, layout, appHome, home, readTextFile, writeTextFile, watchFolder, nextCommand, openOverlay } from "herdr";
 import * as fs from "fs/promises";
 import { projectMark } from "./t3/project.js";
 import { alpha } from "./t3/color.js";
@@ -16,7 +17,7 @@ import { prepareSpace } from "./t3/space-arrival.js";
 // t3-spaces' row metrics, so the two lists line up.
 const ROW = 32, STACK = 1, PITCH = ROW + STACK, HEAD = 32, PAD_TOP = 4, PAD_BOTTOM = 8, MAX_ROWS = 8;
 const BLOCK = "projects"; // this mod's block id in the layout (install.sh adds it)
-const LINKS = "project-spaces.links"; // shared: { [project name]: space id } for spaces this mod made or saved
+const LINKS = "project-spaces.links"; // shared: { [project key]: space id } for spaces this mod made or saved
 const ROOTS = "t3.roots"; // the project-root patch's pins: { [space id]: folder }, where new tabs start
 const ICONS = "mods/t3-spaces/icons";
 
@@ -24,6 +25,10 @@ const dir = () => `${appHome()}/project-spaces`;
 const file = () => `${dir()}/projects.json`;
 const expand = (p) => (p === "~" ? home() : p?.startsWith("~/") ? home() + p.slice(1) : p);
 const tilde = (p) => { const h = home(); return p === h ? "~" : p?.startsWith(h + "/") ? "~" + p.slice(h.length) : p; };
+
+// A project's identity: its name, and its machine when remote ("box/api"), so the same name can live on two machines.
+const keyOf = (p) => (p?.machine ? `${p.machine}/${p.name}` : p?.name);
+const machineOf = (p) => (typeof p?.machine === "string" && p.machine ? p.machine : null);
 
 // "claude --model 'x y'" -> ["claude", "--model", "x y"]: quotes group, nothing else is shell syntax.
 function words(s) {
@@ -46,7 +51,8 @@ function parse(raw) {
     const d = JSON.parse(raw);
     const list = Array.isArray(d) ? d : d?.projects;
     if (!Array.isArray(list)) return { projects: [], error: 'needs a "projects" list' };
-    return { projects: list.filter((p) => p && typeof p.name === "string" && p.name.trim() && typeof p.folder === "string"), error: null };
+    return { projects: list.filter((p) => p && typeof p.name === "string" && p.name.trim() && typeof p.folder === "string"
+      && (p.machine == null || typeof p.machine === "string")), error: null };
   } catch (e) {
     return { projects: [], error: String(e?.message ?? e) };
   }
@@ -63,11 +69,13 @@ export default class ProjectSpaces extends View {
   init(_props, cx) {
     this.raw = undefined;
     this.data = { projects: [], error: null };
-    this.pending = new Map(); // project name -> { folder, at }: made, waiting for its space to show up
+    this.pending = new Map(); // project key -> { name, machine, folder, at }: made, waiting for its space to show up
+    this.homes = new Map(); // remote machine -> its home folder, asked once (a promise until it answers)
+    this.homeAsked = new Map(); // remote machine -> when the rows last asked for its home
     this.hot = null;
     this.overRow = null; // the row under the pointer, which shows its remove button
     this.fitted = null;
-    // The confirm dialog's Confirm runs project-spaces.remove:<name>.
+    // The confirm dialog's Confirm runs project-spaces.remove:<project key>.
     cx.spawn(async (cx) => {
       for (;;) {
         const command = await nextCommand();
@@ -121,41 +129,80 @@ export default class ProjectSpaces extends View {
     return false;
   }
 
-  spaceFor(p, sp, links) {
-    const id = links[p.name];
-    return sp.find((s) => s.id === id && !s.machine) ?? sp.find((s) => !s.machine && s.named && s.name === p.name) ?? null;
+  // `~` in a remote project's folder is that machine's home, asked of it once.
+  async homeOn(machine) {
+    if (!this.homes.has(machine)) {
+      this.homes.set(machine, exec("sh", ["-c", 'printf %s "$HOME"'], { on: machine, timeout: 10000 })
+        .then((r) => r.stdout.trim() || null).catch(() => null));
+    }
+    const found = await this.homes.get(machine);
+    if (!found) this.homes.delete(machine); // unreachable now: ask again next time
+    return found;
   }
 
-  open(p, s) {
+  async folderOf(p) {
+    const m = machineOf(p);
+    if (!m) return expand(p.folder);
+    if (p.folder !== "~" && !p.folder.startsWith("~/")) return p.folder;
+    const h = await this.homeOn(m);
+    return h ? (p.folder === "~" ? h : h + p.folder.slice(1)) : null;
+  }
+
+  spaceFor(p, sp, links) {
+    const m = machineOf(p), id = links[keyOf(p)], here = sp.filter((s) => (s.machine ?? null) === m);
+    return here.find((s) => s.id === id) ?? here.find((s) => s.named && s.name === p.name) ?? null;
+  }
+
+  // A remote machine's state, as Herdr's connection has it. Absent: no spaces there yet, so it's tried anyway.
+  stateOf(p) {
+    const m = machineOf(p);
+    if (!m) return "ready";
+    return machines().find((k) => k.name === m)?.layout ?? "unknown";
+  }
+
+  open(p, s, cx) {
     if (s) {
       prepareSpace(s.id);
       run("space.select", { id: s.id });
       return;
     }
-    const folder = expand(p.folder), argv = argvOf(p);
-    this.pending.set(p.name, { folder, at: Date.now() });
-    run("space.new", {
-      name: p.name, folder, machine: "",
-      ...(argv ? { argv } : {}),
-      ...(typeof p.tab === "string" && p.tab ? { tab: p.tab } : {}),
-      ...(typeof p.task === "string" && p.task ? { task: p.task } : {}),
+    const m = machineOf(p);
+    if (this.stateOf(p) === "unavailable") {
+      notify({ title: `${m} is offline`, body: `Can't open ${p.name} until it's connected.`, level: "warning" });
+      return;
+    }
+    cx.spawn(async () => {
+      const folder = await this.folderOf(p);
+      if (!folder) {
+        notify({ title: `Couldn't reach ${m}`, body: `${p.name} wasn't opened.`, level: "warning" });
+        return;
+      }
+      const argv = argvOf(p);
+      this.pending.set(keyOf(p), { name: p.name, machine: m, folder, at: Date.now() });
+      run("space.new", {
+        name: p.name, folder, machine: m ?? "",
+        ...(argv ? { argv } : {}),
+        ...(typeof p.tab === "string" && p.tab ? { tab: p.tab } : {}),
+        ...(typeof p.task === "string" && p.task ? { task: p.task } : {}),
+      });
     });
   }
 
-  // space.new returns nothing, so a made space is found by its name once it arrives; then it's linked and its root pinned.
+  // space.new returns nothing, so a made space is found by its name and machine once it arrives; then it's linked, and a
+  // local one gets its root pinned (the project-root patch covers local spaces only).
   adopt(sp) {
     if (!this.pending.size) return;
     const links = { ...(shared(LINKS) ?? {}) }, roots = { ...(shared(ROOTS) ?? {}) };
     let changed = false;
-    for (const [name, { folder, at }] of this.pending) {
+    for (const [key, { name, machine, folder, at }] of this.pending) {
       const taken = new Set(Object.values(links));
-      const s = sp.find((s) => !s.machine && s.name === name && !taken.has(s.id));
+      const s = sp.find((s) => (s.machine ?? null) === machine && s.name === name && !taken.has(s.id));
       if (s) {
-        links[name] = s.id;
-        roots[s.id] = folder;
-        this.pending.delete(name);
+        links[key] = s.id;
+        if (!machine) roots[s.id] = folder;
+        this.pending.delete(key);
         changed = true;
-      } else if (Date.now() - at > 20000) this.pending.delete(name);
+      } else if (Date.now() - at > 30000) this.pending.delete(key);
     }
     if (changed) {
       setShared(LINKS, links);
@@ -163,44 +210,47 @@ export default class ProjectSpaces extends View {
     }
   }
 
-  // The shown space becomes a project: its pinned root, else the focused terminal's folder, else where it was made.
+  // The shown space becomes a project, here or on its remote machine: its pinned root (local), else the focused terminal's
+  // folder, else where it was made. Folders under that machine's home are kept as ~/..., so they read the same anywhere.
   saveCurrent(cx) {
     const s = spaces().find((x) => x.active);
     if (!s) return;
-    if (s.machine) {
-      notify({ title: "Projects are for this computer's spaces", body: `${s.name} is on ${s.machine}.`, level: "warning" });
-      return;
-    }
-    const f = focused();
-    const folder = (shared(ROOTS) ?? {})[s.id] || (f?.space === s.id && f.cwd) || s.folder || home();
+    const m = s.machine ?? null, f = focused();
+    const folder = (!m && (shared(ROOTS) ?? {})[s.id]) || (f?.space === s.id && f.cwd) || s.folder || (m ? "~" : home());
     const name = s.name === "~" ? "Home" : s.name;
+    const key = keyOf({ name, machine: m });
     cx.spawn(async (cx) => {
+      let shown = tilde(folder);
+      if (m) {
+        const h = await this.homeOn(m);
+        shown = h && folder === h ? "~" : h && folder.startsWith(h + "/") ? "~" + folder.slice(h.length) : folder;
+      }
       const ok = await this.save((list) => {
-        const had = list.find((p) => p?.name === name);
-        if (had) had.folder = tilde(folder);
-        else list.push({ name, folder: tilde(folder) });
+        const had = list.find((p) => keyOf(p) === key);
+        if (had) had.folder = shown;
+        else list.push({ name, ...(m ? { machine: m } : {}), folder: shown });
       }, cx);
       if (!ok) return;
       if (!s.named || s.name !== name) run("space.rename", { id: s.id, name });
-      setShared(LINKS, { ...(shared(LINKS) ?? {}), [name]: s.id });
-      setShared(ROOTS, { ...(shared(ROOTS) ?? {}), [s.id]: folder });
-      notify({ title: `Saved project ${name}`, body: `${tilde(folder)}. Add a "command" in projects.json to start an agent.`, level: "success" });
+      setShared(LINKS, { ...(shared(LINKS) ?? {}), [key]: s.id });
+      if (!m) setShared(ROOTS, { ...(shared(ROOTS) ?? {}), [s.id]: folder });
+      notify({ title: `Saved project ${name}`, body: `${m ? `${m}: ` : ""}${shown}. Add a "command" in projects.json to start an agent.`, level: "success" });
     });
   }
 
   // Asks first (Herdr's confirm dialog: Enter confirms, Esc cancels); Confirm comes back as remove:<name>.
   confirmRemove(p, s) {
     openOverlay({ mod: "confirm", kind: "dialog", width: 420, height: 170, props: {
-      title: `Remove ${p.name} from Projects?`,
+      title: `Remove ${p.name}${machineOf(p) ? ` (${machineOf(p)})` : ""} from Projects?`,
       detail: s ? "Only the template goes. Its open space stays, with its terminals." : "Only the template goes; no files are touched.",
-      command: { name: `project-spaces.remove:${p.name}` },
+      command: { name: `project-spaces.remove:${keyOf(p)}` },
     } });
   }
 
   // Only the template goes: the project's space, if open, stays as it is.
-  async remove(name, cx) {
+  async remove(key, cx) {
     await this.save((list) => {
-      const i = list.findIndex((x) => x?.name === name);
+      const i = list.findIndex((x) => keyOf(x) === key);
       if (i >= 0) list.splice(i, 1);
     }, cx);
   }
@@ -230,9 +280,17 @@ export default class ProjectSpaces extends View {
 
   row(p, s, t, ps, i) {
     const id = `project-${i}`, xid = `${id}-remove`, open = Boolean(s), on = Boolean(s?.active), over = this.overRow === id;
-    const folder = expand(p.folder), argv = argvOf(p);
+    const m = machineOf(p), argv = argvOf(p), offline = this.stateOf(p) === "unavailable";
+    // A remote ~ is its machine's home once known (for the icon look-up there); until then the mark is the monogram.
+    const known = m ? this.homes.get(m) : null;
+    const folder = !m ? expand(p.folder) : typeof known === "string" && p.folder.startsWith("~") ? known + p.folder.slice(1) : p.folder;
+    // Asked in the background at most once a minute per machine, so an unreachable one isn't asked on every draw.
+    if (m && !offline && !this.homes.has(m) && !checking() && Date.now() - (this.homeAsked.get(m) ?? 0) > 60000) {
+      this.homeAsked.set(m, Date.now());
+      this.homeOn(m).then((h) => { if (h) this.homes.set(m, h); });
+    }
     // tabs: [] so the mark goes by the project's folder, not wherever its terminals have cd'd to.
-    const mark = projectMark("mods/t3-spaces", { id: `project:${p.name}`, name: p.name, folder, machine: null, tabs: [] }, 16, t, ps);
+    const mark = projectMark("mods/t3-spaces", { id: `project:${keyOf(p)}`, name: p.name, folder, machine: m, tabs: [] }, 16, t, ps);
     // Hovered: remove. Otherwise a dot when its space is open. All three fill the same 20px, so the name never moves.
     const end = over
       ? tip(this, t, xid, `Remove ${p.name} from Projects`, button(t, xid, { icon: "mods/project-spaces/icons/x.svg", label: `Remove ${p.name}`, size: "micro", surface: "row", hot: this.hot === xid })
@@ -248,12 +306,16 @@ export default class ProjectSpaces extends View {
         else if (this.overRow === id) this.overRow = null;
         glow(this, id)(on, cx);
       })
-      .role("button").accessibility_label(open ? `Go to ${p.name}` : `Open ${p.name}`)
-      .on_click(() => this.open(p, s))
-      .child(mark)
-      .child(div().flex_1().min_w(0).truncate().font_medium().text_color(open ? alpha(t.foreground, "e6") : t.muted).child(p.name))
+      .role("button").accessibility_label(`${open ? "Go to" : "Open"} ${p.name}${m ? ` on ${m}` : ""}`)
+      .on_click((_e, cx) => this.open(p, s, cx))
+      .child(div().flex_none().when(offline, (el) => el.opacity(0.5)).child(mark))
+      .child(div().flex_1().min_w(0).truncate().font_medium().text_color(open ? alpha(t.foreground, "e6") : offline ? t.dim : t.muted).child(p.name))
+      // Remote: its machine after the name, as t3 heads a machine's spaces.
+      .when(Boolean(m), (el) => el.child(h_flex().flex_none().max_w(90).gap(4).items_center().text_size(12).text_color(t.dim)
+        .child(svg(`${ICONS}/server.svg`).size(12).flex_none())
+        .child(div().min_w(0).truncate().child(offline ? `${m} · offline` : m))))
       .child(end);
-    const hint = [tilde(folder), argv ? argv.join(" ") : "shell"].join(" · ");
+    const hint = [m ? `${m}:${p.folder}` : tilde(folder), argv ? argv.join(" ") : "shell"].join(" · ");
     return tip(this, t, id, open ? `Go to ${p.name}` : `Open ${p.name}`, el, { hint, delay: 600 });
   }
 

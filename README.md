@@ -62,11 +62,14 @@ Templates are per machine, not in git: `~/.config/herdr-app/project-spaces/proje
 {
   "projects": [
     { "name": "My App", "folder": "~/code/my-app", "command": "claude" },
-    { "name": "Notes", "folder": "~/notes" }
+    { "name": "Notes", "folder": "~/notes" },
+    { "name": "API", "machine": "my-server", "folder": "~/code/api", "command": "claude" }
   ]
 }
 ```
 
+`machine` (a name from `hc machine ls`) makes the project's space live on that remote machine; `~` in its folder is that
+machine's home. The list itself stays on this computer. Saving a remote space with the folder-plus button records its machine.
 `command` (string) or `argv` (list) is optional; without one you get a shell. Optional `tab` names the first tab,
 `task` is the agent's first message. Edit the mod here, then run `install.sh`.
 

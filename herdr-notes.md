@@ -33,9 +33,12 @@ Source of truth: `~/rob/repos/herdr-config` (git). `install.sh` copies this file
 - A Projects list above Spaces in the Spaces view: click a project to go to its space, or create it from its template.
   Heading: save the shown space as a project; edit projects.json. Hover a row → × removes the template after a confirm dialog.
 - Templates: `~/.config/herdr-app/project-spaces/projects.json` (per machine, not in git):
-  `{"projects":[{"name","folder","command"|"argv","tab"?,"task"?}]}`.
+  `{"projects":[{"name","folder","machine"?,"command"|"argv","tab"?,"task"?}]}`.
+- Remote: optional `"machine"` (from `hc machine ls`). The list is local; such a project's space is made on that machine
+  (`space.new {machine}`), `~` resolved via `exec(..., {on: machine})`. Identity key is `machine/name` (local: `name`).
+  Offline machines (`machines()` layout `unavailable`) dim their rows. No root pin for remote spaces (the patch is local-only).
 - Layout: block `projects` at the top of the `lists` column; it sizes itself with `layout.resize`.
-- Shared keys: `project-spaces.links` (project name → space id); spaces it creates get their root pinned in `t3.roots`.
+- Shared keys: `project-spaces.links` (project key → space id); spaces it creates get their root pinned in `t3.roots`.
 - `mods/project-spaces/t3/` holds helpers `install.sh` copies from `mods/t3-spaces` (real copies: Herdr doesn't load a mod's SVGs through a symlink).
 
 ## Short notifications (`mods/short-toast`)

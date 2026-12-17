@@ -1,0 +1,5 @@
+vendor/
+mods/project-spaces/t3/
+mods/project-spaces/jsconfig.json
+mods/project-spaces/*.d.ts
+.DS_Store

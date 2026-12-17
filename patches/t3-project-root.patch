@@ -1,0 +1,646 @@
+diff -ru a/t3-actions/project.js b/t3-actions/project.js
+--- a/t3-actions/project.js	2026-12-17 12:33:46.790597000 -0500
++++ b/t3-actions/project.js	2026-12-17 12:39:14.393498000 -0500
+@@ -152,10 +152,14 @@
+   return hit?.cwd || s.folder;
+ }
+ 
+-// A terminal tab where the space is now, as its mark and folder say: Herdr's tab.new alone starts where the space was made.
++// A space's project root: its pinned folder (KEY.roots, set from the space menu), else where it was made; null = its machine's home.
++export const rootOf = (s) => /** @type {Record<string, string>} */ (shared(KEY.roots) ?? {})[s.id] || s.folder || null;
++
++// A terminal tab at the space's project root, not wherever its terminals have cd'd to.
+ export const newTab = (s) => {
+   prepareSpace(s.id);
+-  return run("tab.new", { space: s.id, folder: placeOf(s, panes()) });
++  const folder = rootOf(s);
++  return run("tab.new", { space: s.id, ...(folder ? { folder } : {}) });
+ };
+ 
+ // Shared KEY.spaceIcons: [machine, folder] -> the copy's path or null, so every mod shows what one found.
+diff -ru a/t3-actions/store.js b/t3-actions/store.js
+--- a/t3-actions/store.js	2026-12-17 12:33:46.791530000 -0500
++++ b/t3-actions/store.js	2026-12-17 12:39:14.396081000 -0500
+@@ -9,6 +9,8 @@
+   home: "t3-tabs.home", unsettled: "t3-tabs.unsettled", compact: "t3-tabs.compact", recent: "t3-tabs.recent",
+   inboxRows: "t3-inbox.rows", agentsRows: "t3-agents.rows", actions: "t3-actions.actions", openTarget: "t3.openTarget", detailsItems: "t3-actions.detailsItems",
+   markdown: "t3-files.markdown",
++  // roots: { [space id]: folder } a space's pinned project root, where its new tabs start (t3-menu sets it, t3-tabs reads it).
++  roots: "t3.roots",
+ };
+ 
+ // The stamp a popup's close() writes and the control that opens it reads (justClosed in focus.js): `<mod>.closed` when the mod
+diff -ru a/t3-agents/project.js b/t3-agents/project.js
+--- a/t3-agents/project.js	2026-12-17 12:33:46.797792000 -0500
++++ b/t3-agents/project.js	2026-12-17 12:39:14.400226000 -0500
+@@ -152,10 +152,14 @@
+   return hit?.cwd || s.folder;
+ }
+ 
+-// A terminal tab where the space is now, as its mark and folder say: Herdr's tab.new alone starts where the space was made.
++// A space's project root: its pinned folder (KEY.roots, set from the space menu), else where it was made; null = its machine's home.
++export const rootOf = (s) => /** @type {Record<string, string>} */ (shared(KEY.roots) ?? {})[s.id] || s.folder || null;
++
++// A terminal tab at the space's project root, not wherever its terminals have cd'd to.
+ export const newTab = (s) => {
+   prepareSpace(s.id);
+-  return run("tab.new", { space: s.id, folder: placeOf(s, panes()) });
++  const folder = rootOf(s);
++  return run("tab.new", { space: s.id, ...(folder ? { folder } : {}) });
+ };
+ 
+ // Shared KEY.spaceIcons: [machine, folder] -> the copy's path or null, so every mod shows what one found.
+diff -ru a/t3-agents/store.js b/t3-agents/store.js
+--- a/t3-agents/store.js	2026-12-17 12:33:46.798697000 -0500
++++ b/t3-agents/store.js	2026-12-17 12:39:14.402397000 -0500
+@@ -9,6 +9,8 @@
+   home: "t3-tabs.home", unsettled: "t3-tabs.unsettled", compact: "t3-tabs.compact", recent: "t3-tabs.recent",
+   inboxRows: "t3-inbox.rows", agentsRows: "t3-agents.rows", actions: "t3-actions.actions", openTarget: "t3.openTarget", detailsItems: "t3-actions.detailsItems",
+   markdown: "t3-files.markdown",
++  // roots: { [space id]: folder } a space's pinned project root, where its new tabs start (t3-menu sets it, t3-tabs reads it).
++  roots: "t3.roots",
+ };
+ 
+ // The stamp a popup's close() writes and the control that opens it reads (justClosed in focus.js): `<mod>.closed` when the mod
+diff -ru a/t3-chrome/store.js b/t3-chrome/store.js
+--- a/t3-chrome/store.js	2026-12-17 12:33:46.820463000 -0500
++++ b/t3-chrome/store.js	2026-12-17 12:39:14.423728000 -0500
+@@ -9,6 +9,8 @@
+   home: "t3-tabs.home", unsettled: "t3-tabs.unsettled", compact: "t3-tabs.compact", recent: "t3-tabs.recent",
+   inboxRows: "t3-inbox.rows", agentsRows: "t3-agents.rows", actions: "t3-actions.actions", openTarget: "t3.openTarget", detailsItems: "t3-actions.detailsItems",
+   markdown: "t3-files.markdown",
++  // roots: { [space id]: folder } a space's pinned project root, where its new tabs start (t3-menu sets it, t3-tabs reads it).
++  roots: "t3.roots",
+ };
+ 
+ // The stamp a popup's close() writes and the control that opens it reads (justClosed in focus.js): `<mod>.closed` when the mod
+diff -ru a/t3-files/store.js b/t3-files/store.js
+--- a/t3-files/store.js	2026-12-17 12:33:46.844046000 -0500
++++ b/t3-files/store.js	2026-12-17 12:39:14.446857000 -0500
+@@ -9,6 +9,8 @@
+   home: "t3-tabs.home", unsettled: "t3-tabs.unsettled", compact: "t3-tabs.compact", recent: "t3-tabs.recent",
+   inboxRows: "t3-inbox.rows", agentsRows: "t3-agents.rows", actions: "t3-actions.actions", openTarget: "t3.openTarget", detailsItems: "t3-actions.detailsItems",
+   markdown: "t3-files.markdown",
++  // roots: { [space id]: folder } a space's pinned project root, where its new tabs start (t3-menu sets it, t3-tabs reads it).
++  roots: "t3.roots",
+ };
+ 
+ // The stamp a popup's close() writes and the control that opens it reads (justClosed in focus.js): `<mod>.closed` when the mod
+diff -ru a/t3-home/store.js b/t3-home/store.js
+--- a/t3-home/store.js	2026-12-17 12:33:46.846581000 -0500
++++ b/t3-home/store.js	2026-12-17 12:39:14.448723000 -0500
+@@ -9,6 +9,8 @@
+   home: "t3-tabs.home", unsettled: "t3-tabs.unsettled", compact: "t3-tabs.compact", recent: "t3-tabs.recent",
+   inboxRows: "t3-inbox.rows", agentsRows: "t3-agents.rows", actions: "t3-actions.actions", openTarget: "t3.openTarget", detailsItems: "t3-actions.detailsItems",
+   markdown: "t3-files.markdown",
++  // roots: { [space id]: folder } a space's pinned project root, where its new tabs start (t3-menu sets it, t3-tabs reads it).
++  roots: "t3.roots",
+ };
+ 
+ // The stamp a popup's close() writes and the control that opens it reads (justClosed in focus.js): `<mod>.closed` when the mod
+diff -ru a/t3-inbox/project.js b/t3-inbox/project.js
+--- a/t3-inbox/project.js	2026-12-17 12:33:46.855423000 -0500
++++ b/t3-inbox/project.js	2026-12-17 12:39:14.457212000 -0500
+@@ -152,10 +152,14 @@
+   return hit?.cwd || s.folder;
+ }
+ 
+-// A terminal tab where the space is now, as its mark and folder say: Herdr's tab.new alone starts where the space was made.
++// A space's project root: its pinned folder (KEY.roots, set from the space menu), else where it was made; null = its machine's home.
++export const rootOf = (s) => /** @type {Record<string, string>} */ (shared(KEY.roots) ?? {})[s.id] || s.folder || null;
++
++// A terminal tab at the space's project root, not wherever its terminals have cd'd to.
+ export const newTab = (s) => {
+   prepareSpace(s.id);
+-  return run("tab.new", { space: s.id, folder: placeOf(s, panes()) });
++  const folder = rootOf(s);
++  return run("tab.new", { space: s.id, ...(folder ? { folder } : {}) });
+ };
+ 
+ // Shared KEY.spaceIcons: [machine, folder] -> the copy's path or null, so every mod shows what one found.
+diff -ru a/t3-inbox/store.js b/t3-inbox/store.js
+--- a/t3-inbox/store.js	2026-12-17 12:33:46.856652000 -0500
++++ b/t3-inbox/store.js	2026-12-17 12:39:14.459878000 -0500
+@@ -9,6 +9,8 @@
+   home: "t3-tabs.home", unsettled: "t3-tabs.unsettled", compact: "t3-tabs.compact", recent: "t3-tabs.recent",
+   inboxRows: "t3-inbox.rows", agentsRows: "t3-agents.rows", actions: "t3-actions.actions", openTarget: "t3.openTarget", detailsItems: "t3-actions.detailsItems",
+   markdown: "t3-files.markdown",
++  // roots: { [space id]: folder } a space's pinned project root, where its new tabs start (t3-menu sets it, t3-tabs reads it).
++  roots: "t3.roots",
+ };
+ 
+ // The stamp a popup's close() writes and the control that opens it reads (justClosed in focus.js): `<mod>.closed` when the mod
+diff -ru a/t3-menu/check-menu.cjs b/t3-menu/check-menu.cjs
+--- a/t3-menu/check-menu.cjs	2026-12-17 12:33:46.858232000 -0500
++++ b/t3-menu/check-menu.cjs	2026-12-17 12:39:14.466936000 -0500
+@@ -314,8 +314,23 @@
+ // A space's, a checkout's and a machine's.
+ {
+   const items = vm.runInContext("items", context), labels = (p, git = null) => JSON.parse(JSON.stringify(items(p, git).map((it) => it[0])));
+-  assert.deepEqual(labels({ tab: "space", target: { id: "s1" } }), ["New tab", "Rename", "Copy path", "Close"]);
+-  assert.deepEqual(labels({ tab: "space", target: { id: "s1" } }, "linked"), ["New tab", "Rename", "Copy path", "New worktree", "Open worktree", "Remove worktree", "Close"]);
++  assert.deepEqual(labels({ tab: "space", target: { id: "s1" } }), ["New tab", "Rename", "Copy path", "Set project root", "Close"]);
++  assert.deepEqual(labels({ tab: "space", target: { id: "s1" } }, "linked"), ["New tab", "Rename", "Copy path", "Set project root", "New worktree", "Open worktree", "Remove worktree", "Close"]);
++  // A pinned root offers Reset, which drops that space's pin and any for spaces that are gone.
++  state["t3.roots"] = { s1: "/pinned", gone: "/old" };
++  assert.deepEqual(labels({ tab: "space", target: { id: "s1" } }), ["New tab", "Rename", "Copy path", "Set project root", "Reset project root", "Close"]);
++  choose({ tab: "space", target: { id: "s1" } }, "Reset project root");
++  assert.deepEqual(JSON.parse(JSON.stringify(state["t3.roots"])), {}, "reset clears the pin");
++  delete state["t3.roots"];
++  // Set project root is a submenu: the focused terminal's folder (its selected tab's focused pane), or the folder chooser.
++  assert.deepEqual(labels({ tab: "set-root", target: { id: "s1" } }), ["Choose folder…"], "no selected tab: nothing focused to use");
++  spaceList[0].tabs[0].active = true;
++  assert.deepEqual(labels({ tab: "set-root", target: { id: "s1" } }), ["Focused terminal's folder", "Choose folder…"]);
++  assert.equal(items({ tab: "set-root", target: { id: "s1" } }, null)[0][3], "work/s1", "its folder's tail on the right");
++  choose({ tab: "set-root", target: { id: "s1" } }, "Focused terminal's folder");
++  assert.deepEqual(JSON.parse(JSON.stringify(state["t3.roots"])), { s1: "/work/s1" }, "pins the focused terminal's folder");
++  delete state["t3.roots"];
++  delete spaceList[0].tabs[0].active;
+   assert.deepEqual(choose({ tab: "space", target: { id: "s1" } }, "Copy path"), [["clipboard", "/work/s1"]], "where it is now");
+   assert.deepEqual(labels({ tab: "checkout", target: { folder: "/work/r", machine: null } }), ["Open", "Copy path"]);
+   assert.deepEqual(choose({ tab: "checkout", target: { folder: "/work/r", machine: null } }, "Open"), [["space.new", { folder: "/work/r", machine: "" }]]);
+@@ -327,8 +342,8 @@
+   m.git = { folder: "/work/s1", machine: undefined, kind: "linked" };
+   target = { tab: "space", target: { id: "s1" } };
+   const tree = m.render(), rows = tree.items;
+-  assert.deepEqual(rows.map((r) => r.items.length), [1, 2, 1, 2, 1, 2, 1], "a rule before Rename, New worktree and Remove worktree");
+-  assert.deepEqual(rows.map((r) => r.items.at(-1).style.text_color), ["#fg", "#fg", "#fg", "#fg", "#fg", "#red", "#fg"]);
++  assert.deepEqual(rows.map((r) => r.items.length), [1, 2, 1, 1, 2, 1, 2, 1], "a rule before Rename, New worktree and Remove worktree");
++  assert.deepEqual(rows.map((r) => r.items.at(-1).style.text_color), ["#fg", "#fg", "#fg", "#fg", "#fg", "#fg", "#red", "#fg"]);
+ }
+ 
+ // New tab's key is cmd-t's only where that key acts, the space in view, as Settle's shows only on the agent in view.
+diff -ru a/t3-menu/main.js b/t3-menu/main.js
+--- a/t3-menu/main.js	2026-12-17 12:33:46.862103000 -0500
++++ b/t3-menu/main.js	2026-12-17 12:39:14.466786000 -0500
+@@ -3,7 +3,7 @@
+ 
+ import { View, div, svg } from "gpui-kit";
+ import { h_flex, v_flex } from "gpui-base";
+-import { checking, run, props, openOverlay, closeOverlay, theme, keys, terminals, agents, spaces, panes, focused, exec, setShared, layout, settings } from "herdr";
++import { checking, run, props, openOverlay, closeOverlay, theme, keys, terminals, agents, spaces, panes, focused, exec, setShared, shared, pickFolder, layout, settings } from "herdr";
+ import { menuKeys, scrollList, propsLit } from "./list.js";
+ import { menuRow, menuRule, menuHint, MENU_ROW } from "./menu-row.js";
+ import { hoverRow, subLeft } from "./submenu.js";
+@@ -17,7 +17,7 @@
+ import { focusAgent, focusPane } from "./zoom.js";
+ import { pinList } from "./pins.js";
+ import { sidebarParts } from "./sidebar.js";
+-import { closedKey } from "./store.js";
++import { closedKey, KEY } from "./store.js";
+ import { keyLabel } from "./tip.js";
+ import { ghostButton } from "./button.js";
+ 
+@@ -36,6 +36,28 @@
+   return panes().find((p) => tabs.has(p.tab) && p.cwd)?.cwd || s.folder;
+ }
+ 
++// A space's pinned project root (KEY.roots; t3-tabs' new tabs start there), saved or, with no folder, cleared. Closed spaces' pins go.
++function saveRoot(id, folder) {
++  const live = new Set(spaces().map((s) => s.id));
++  const next = Object.fromEntries(Object.entries(/** @type {Record<string, string>} */ (shared(KEY.roots) ?? {})).filter(([k]) => k !== id && live.has(k)));
++  if (folder) next[id] = folder;
++  setShared(KEY.roots, next);
++}
++async function chooseRoot(id) {
++  const s = spaces().find((s) => s.id === id);
++  const folder = s && await pickFolder({ prompt: `Project root for ${s.name}` });
++  if (folder) saveRoot(id, folder);
++}
++// The folder of a space's focused terminal: its selected tab's focused pane, else that tab's first terminal. Null: none has one.
++function focusedFolder(s) {
++  const tab = (s.tabs ?? []).find((c) => c.active)?.id, ps = panes().filter((p) => p.tab === tab && p.terminal);
++  return (ps.find((p) => p.focused) ?? ps.find((p) => p.cwd))?.cwd || null;
++}
++// A folder's last two parts, as the row's hint ("repos/app"); the whole path is the pin.
++const tail = (folder) => folder.split(/[\\/]/).filter(Boolean).slice(-2).join("/") || folder;
++// Rows that open a submenu beside them, its props' tab named as the command.
++const SUB = new Set(["snooze", "set-root"]);
++
+ // A space's checkout: "main" (a repo's own), "linked" (a worktree), or null.
+ async function checkout(folder, on) {
+   const rev = await exec("git", ["--no-optional-locks", "-c", "core.fsmonitor=false", "rev-parse", "--path-format=absolute", "--show-toplevel", "--git-common-dir"], { cwd: folder, on });
+@@ -164,16 +186,25 @@
+     case "agent":
+       return agentItems(tg.address);
+     // Its Snooze: the card's times, when each wakes on the right, then Custom (the Inbox's dialog).
++    // Set project root's: the focused terminal's folder, or one picked in the system's folder chooser.
++    case "set-root": {
++      const s = spaces().find((s) => s.id === tg.id);
++      if (!s) return [];
++      const here = focusedFolder(s);
++      return grouped([...(here ? [["Focused terminal's folder", "root-here", { id: tg.id, folder: here }, tail(here)]] : []), ["Choose folder…", "root-pick", { id: tg.id }]]);
++    }
+     case "snooze":
+       return grouped(presets(Date.now()).map((p) => [p.label, "snooze-preset", { address: tg.address, ...(p.hours ? { hours: p.hours } : { at: p.at }) }, p.when]),
+         [["Custom…", "custom-snooze", { address: tg.address }]]);
+     case "space": {
+       const s = spaces().find((s) => s.id === tg.id);
+       if (!s) return [];
+-      const folder = place(s);
++      const folder = place(s), pinned = Boolean(/** @type {Record<string, string>} */ (shared(KEY.roots) ?? {})[tg.id]);
+       return grouped(
+         [["New tab", "tab.new", { space: tg.id }, newTabKey(s)]],
+-        [["Rename", "space.rename", { id: tg.id }], ...(folder ? [["Copy path", "copy", { text: folder }]] : [])],
++        [["Rename", "space.rename", { id: tg.id }], ...(folder ? [["Copy path", "copy", { text: folder }]] : []),
++          // The folder picker is this computer's, so another machine's space keeps where it was made.
++          ...(s.machine ? [] : [["Set project root", "set-root", { id: tg.id }], ...(pinned ? [["Reset project root", "reset-root", { id: tg.id }]] : [])])],
+         git ? [["New worktree", "worktree", { space: tg.id, action: "new" }], ["Open worktree", "worktree", { space: tg.id, action: "open" }]] : [],
+         [...(git === "linked" ? [["Remove worktree", "worktree", { space: tg.id, action: "remove" }]] : []), ["Close", "space.close", { id: tg.id }]],
+       );
+@@ -196,7 +227,7 @@
+ // time, drawn as the card's menu draws them, with none.
+ function menuIcon(command, label, args) {
+   if (command === "snooze-preset" || command === "custom-snooze") return null;
+-  const name = command === "copy" ? "copy" : command.startsWith("t3-tabs.settle") ? (label === "Settle" ? "check" : "undo") : command.startsWith("t3-tabs.pin:") ? "pin"
++  const name = command === "copy" ? "copy" : command === "set-root" || command === "root-pick" ? "folder" : command === "root-here" ? "terminal" : command === "reset-root" ? "undo" : command.startsWith("t3-tabs.settle") ? (label === "Settle" ? "check" : "undo") : command.startsWith("t3-tabs.pin:") ? "pin"
+     : command.startsWith("t3-tabs.unpin:") ? "pin-off" : command === "snooze" ? "alarm-clock" : command.startsWith("t3-tabs.wake:") ? "alarm-clock-off"
+     : command.startsWith("t3-tabs.unread:") ? "circle-dot"
+     : command.endsWith(".close") ? "x" : command.endsWith(".rename") ? "square-pen" : command === "space.new" && args?.folder ? "folder"
+@@ -359,9 +390,9 @@
+   // Keep the visible row's position, not where Snooze would be if Herdr drew again now.
+   openSub(id, it, lit) {
+     if (id !== this.snoozeRow?.id) return;
+-    const times = items({ tab: "snooze", target: it[2] }, null), h = rowTop(times, times.length) + PAD + 2;
++    const rows = items({ tab: it[1], target: it[2] }, null), h = rowTop(rows, rows.length) + PAD + 2;
+     openBeside(this, id, id, { top: this.snoozeRow.top, width: WIDTH - 2 * PAD },
+-      { mod: "t3-menu", width: WIDTH, height: h, props: { tab: "snooze", target: it[2] } }, null, lit);
++      { mod: "t3-menu", width: WIDTH, height: h, props: { tab: it[1], target: it[2] } }, null, lit);
+   }
+ 
+   choose(id, cx, lit = false) {
+@@ -370,7 +401,7 @@
+     const it = /** @type {any} */ (this.liveItems(p).find((candidate) => itemId(candidate) === id));
+     if (!it || (p.tab === "snooze" && !agentItems(p.target?.address).some((candidate) => candidate[1] === "snooze"))) return;
+     // Its times, beside it: this stays open.
+-    if (it[1] === "snooze") return this.openSub(id, it, lit);
++    if (SUB.has(it[1])) return this.openSub(id, it, lit);
+     const wake = it[1] === "snooze-preset" ? (it[2].hours ? Date.now() + it[2].hours * 3_600_000 : it[2].at) : null;
+     if (wake !== null && wake <= Date.now()) return;
+     // The whole chain closes, submenu and the menus it hangs off.
+@@ -380,6 +411,9 @@
+     else if (it[1] === "tab.close") run(`t3-tabs.close-tab:${it[2].id}`);
+     else if (it[1] === "pane.close") run(`t3-tabs.close-pane:${it[2].pane}`);
+     else if (it[1] === "copy") cx.write_to_clipboard(it[2].text);
++    else if (it[1] === "root-pick") chooseRoot(it[2].id);
++    else if (it[1] === "root-here") saveRoot(it[2].id, it[2].folder);
++    else if (it[1] === "reset-root") saveRoot(it[2].id, null);
+     else if (wake !== null) run(`t3-tabs.snooze:${it[2].address}:${wake}`, {});
+     else if (it[1] === "custom-snooze") openOverlay({ mod: "t3-inbox", kind: "dialog", frame: "none", width: 384, props: { customSnooze: it[2].address, answer: "t3-tabs.snooze" } });
+     else if (it[1] === "tab.new") { const sp = spaces().find((s) => it[2].space ? s.id === it[2].space : s.active); if (sp) startTab(sp); }
+@@ -523,7 +557,7 @@
+     // Its target went (a tab or space closed under it): nothing left to pick, so it goes, after this frame.
+     if (!list.length && cx && !this.emptied) this.emptied = cx.timer.after(0, () => { if (!this.liveItems(props() ?? {}).length) closeChain(); });
+     if (this.selected === undefined) this.selected = ids[this.at] ?? null;
+-    const snooze = list.findIndex((it) => it[1] === "snooze");
++    const snooze = list.findIndex((it) => SUB.has(it[1]));
+     const snoozeRow = snooze < 0 ? null : { id: ids[snooze], top: rowTop(list, snooze) };
+     if (snoozeRow?.id !== this.snoozeRow?.id || snoozeRow?.top !== this.snoozeRow?.top) this.rowsAt = {};
+     this.snoozeRow = snoozeRow;
+@@ -556,10 +590,10 @@
+           v_flex()
+             .when(i > 0 && list[i - 1][4] !== it[4], el => el.child(menuRule(t)))
+             .child(menuRow(this, t, `mi-${ids[i]}`, {
+-              at: [selection, "at", i], label: it[0], open: ids[i] === this.sub?.row, icon: menuIcon(it[1], it[0], it[2]) || null, sub: it[1] === "snooze" && "mods/t3-menu/icons",
++              at: [selection, "at", i], label: it[0], open: ids[i] === this.sub?.row, icon: menuIcon(it[1], it[0], it[2]) || null, sub: SUB.has(it[1]) && "mods/t3-menu/icons",
+               // Only what deletes something is red, in words, as T3's destructive item: a Close asks first while a program runs.
+               color: it[1] === "worktree" && it[2].action === "remove" ? t.ansi1 : null,
+-              trail: it[1] === "snooze" ? null : menuHint(t, it[3] ?? shortcut(it[1], it[2], bound)),
++              trail: SUB.has(it[1]) ? null : menuHint(t, it[3] ?? shortcut(it[1], it[2], bound)),
+               pick: (cx) => this.choose(ids[i], cx),
+               also: (el) => el.on_mouse_move((e, cx) => {
+                 const id = i === snooze ? ids[i] : null;
+diff -ru a/t3-menu/store.js b/t3-menu/store.js
+--- a/t3-menu/store.js	2026-12-17 12:33:46.863763000 -0500
++++ b/t3-menu/store.js	2026-12-17 12:39:14.466632000 -0500
+@@ -9,6 +9,8 @@
+   home: "t3-tabs.home", unsettled: "t3-tabs.unsettled", compact: "t3-tabs.compact", recent: "t3-tabs.recent",
+   inboxRows: "t3-inbox.rows", agentsRows: "t3-agents.rows", actions: "t3-actions.actions", openTarget: "t3.openTarget", detailsItems: "t3-actions.detailsItems",
+   markdown: "t3-files.markdown",
++  // roots: { [space id]: folder } a space's pinned project root, where its new tabs start (t3-menu sets it, t3-tabs reads it).
++  roots: "t3.roots",
+ };
+ 
+ // The stamp a popup's close() writes and the control that opens it reads (justClosed in focus.js): `<mod>.closed` when the mod
+diff -ru a/t3-new-menu/check-new-menu.cjs b/t3-new-menu/check-new-menu.cjs
+--- a/t3-new-menu/check-new-menu.cjs	2026-12-17 12:33:46.865472000 -0500
++++ b/t3-new-menu/check-new-menu.cjs	2026-12-17 12:39:14.471868000 -0500
+@@ -42,9 +42,9 @@
+ });
+ const read = (file) => fs.readFileSync(path.join(__dirname, file), "utf8");
+ // Keep project helpers in their module scope so their private keyOf doesn't collide with tip.js.
+-const projects = `const { projectMark, placeOf, dormantProjects, forgetProject } = (() => {
++const projects = `const { projectMark, placeOf, rootOf, dormantProjects, forgetProject } = (() => {
+ ${["project.js", "projects.js"].map((file) => kit.strip(read(file))).join("\n")}
+-return { projectMark, placeOf, dormantProjects, forgetProject };
++return { projectMark, placeOf, rootOf, dormantProjects, forgetProject };
+ })();`;
+ const src = ["color.js", "store.js", "list.js", "tip.js", "button.js", "focus.js", "palette.js", "new-space.js", "main.js"]
+   .map((file) => kit.strip(read(file))).join("\n").replace("export default class", "globalThis.Mod = class");
+diff -ru a/t3-new-menu/main.js b/t3-new-menu/main.js
+--- a/t3-new-menu/main.js	2026-12-17 12:33:46.867299000 -0500
++++ b/t3-new-menu/main.js	2026-12-17 12:39:14.471612000 -0500
+@@ -2,7 +2,7 @@
+ import { View, div, svg } from "gpui-kit";
+ import { h_flex, v_flex, InputState, Input } from "gpui-base";
+ import { checking, exec, notify, theme, spaces, panes, machines, settings, run, closeOverlay, props, home, window, shared, setShared } from "herdr";
+-import { projectMark, placeOf } from "./project.js";
++import { projectMark, placeOf, rootOf } from "./project.js";
+ import { dormantProjects, forgetProject } from "./projects.js";
+ import { newSpacePlan } from "./new-space.js";
+ import { step } from "./list.js";
+@@ -79,7 +79,7 @@
+       seen.add(folder);
+       folders.push(folder);
+     };
+-    for (const s of all) if (s.id !== homeId && !s.machine) add(placeOf(s, ps));
++    for (const s of all) if (s.id !== homeId && !s.machine) add(rootOf(s));
+     for (const p of dormantProjects(all, ps, homeId, shared(KEY.projects), machines())) if (!p.machine) add(p.folder);
+     if (!folders.length) return;
+     cx.spawn(async (cx) => {
+@@ -123,7 +123,7 @@
+       return;
+     }
+     const entry = item.space ?? item.project;
+-    const folder = entry && !entry.machine ? (item.space ? placeOf(item.space, panes()) : item.project?.folder) : null;
++    const folder = entry && !entry.machine ? (item.space ? rootOf(item.space) : item.project?.folder) : null;
+     const warn = (f) => notify({ title: "Folder not found", body: `${shortFolder(f)} no longer exists on this computer.`, level: "warning" });
+     const openItem = () => {
+       closeOverlay(props().overlay);
+@@ -188,7 +188,7 @@
+ 
+   row(item, i, ps, hasProjects) {
+     const t = theme(), on = this.at === i, { space, project } = item, entry = space ?? project;
+-    const folder = space ? placeOf(space, ps) : project?.folder;
++    const folder = space ? rootOf(space) ?? "" : project?.folder;
+     const missing = Boolean(entry && !entry.machine && folder && this.missing.has(folder));
+     // Another machine's folder is said whole: `~` here is this computer's home. An empty one on a live remote space is its home.
+     const sub = entry ? (entry.machine ? folder || "~" : shortFolder(folder)) : item.sub;
+diff -ru a/t3-new-menu/project.js b/t3-new-menu/project.js
+--- a/t3-new-menu/project.js	2026-12-17 12:33:46.867897000 -0500
++++ b/t3-new-menu/project.js	2026-12-17 12:39:14.469917000 -0500
+@@ -152,10 +152,14 @@
+   return hit?.cwd || s.folder;
+ }
+ 
+-// A terminal tab where the space is now, as its mark and folder say: Herdr's tab.new alone starts where the space was made.
++// A space's project root: its pinned folder (KEY.roots, set from the space menu), else where it was made; null = its machine's home.
++export const rootOf = (s) => /** @type {Record<string, string>} */ (shared(KEY.roots) ?? {})[s.id] || s.folder || null;
++
++// A terminal tab at the space's project root, not wherever its terminals have cd'd to.
+ export const newTab = (s) => {
+   prepareSpace(s.id);
+-  return run("tab.new", { space: s.id, folder: placeOf(s, panes()) });
++  const folder = rootOf(s);
++  return run("tab.new", { space: s.id, ...(folder ? { folder } : {}) });
+ };
+ 
+ // Shared KEY.spaceIcons: [machine, folder] -> the copy's path or null, so every mod shows what one found.
+diff -ru a/t3-new-menu/store.js b/t3-new-menu/store.js
+--- a/t3-new-menu/store.js	2026-12-17 12:33:46.868361000 -0500
++++ b/t3-new-menu/store.js	2026-12-17 12:39:14.471380000 -0500
+@@ -9,6 +9,8 @@
+   home: "t3-tabs.home", unsettled: "t3-tabs.unsettled", compact: "t3-tabs.compact", recent: "t3-tabs.recent",
+   inboxRows: "t3-inbox.rows", agentsRows: "t3-agents.rows", actions: "t3-actions.actions", openTarget: "t3.openTarget", detailsItems: "t3-actions.detailsItems",
+   markdown: "t3-files.markdown",
++  // roots: { [space id]: folder } a space's pinned project root, where its new tabs start (t3-menu sets it, t3-tabs reads it).
++  roots: "t3.roots",
+ };
+ 
+ // The stamp a popup's close() writes and the control that opens it reads (justClosed in focus.js): `<mod>.closed` when the mod
+diff -ru a/t3-pane/store.js b/t3-pane/store.js
+--- a/t3-pane/store.js	2026-12-17 12:33:46.872520000 -0500
++++ b/t3-pane/store.js	2026-12-17 12:39:14.477829000 -0500
+@@ -9,6 +9,8 @@
+   home: "t3-tabs.home", unsettled: "t3-tabs.unsettled", compact: "t3-tabs.compact", recent: "t3-tabs.recent",
+   inboxRows: "t3-inbox.rows", agentsRows: "t3-agents.rows", actions: "t3-actions.actions", openTarget: "t3.openTarget", detailsItems: "t3-actions.detailsItems",
+   markdown: "t3-files.markdown",
++  // roots: { [space id]: folder } a space's pinned project root, where its new tabs start (t3-menu sets it, t3-tabs reads it).
++  roots: "t3.roots",
+ };
+ 
+ // The stamp a popup's close() writes and the control that opens it reads (justClosed in focus.js): `<mod>.closed` when the mod
+diff -ru a/t3-picker/project.js b/t3-picker/project.js
+--- a/t3-picker/project.js	2026-12-17 12:33:46.876110000 -0500
++++ b/t3-picker/project.js	2026-12-17 12:39:14.480919000 -0500
+@@ -152,10 +152,14 @@
+   return hit?.cwd || s.folder;
+ }
+ 
+-// A terminal tab where the space is now, as its mark and folder say: Herdr's tab.new alone starts where the space was made.
++// A space's project root: its pinned folder (KEY.roots, set from the space menu), else where it was made; null = its machine's home.
++export const rootOf = (s) => /** @type {Record<string, string>} */ (shared(KEY.roots) ?? {})[s.id] || s.folder || null;
++
++// A terminal tab at the space's project root, not wherever its terminals have cd'd to.
+ export const newTab = (s) => {
+   prepareSpace(s.id);
+-  return run("tab.new", { space: s.id, folder: placeOf(s, panes()) });
++  const folder = rootOf(s);
++  return run("tab.new", { space: s.id, ...(folder ? { folder } : {}) });
+ };
+ 
+ // Shared KEY.spaceIcons: [machine, folder] -> the copy's path or null, so every mod shows what one found.
+diff -ru a/t3-picker/store.js b/t3-picker/store.js
+--- a/t3-picker/store.js	2026-12-17 12:33:46.876566000 -0500
++++ b/t3-picker/store.js	2026-12-17 12:39:14.482359000 -0500
+@@ -9,6 +9,8 @@
+   home: "t3-tabs.home", unsettled: "t3-tabs.unsettled", compact: "t3-tabs.compact", recent: "t3-tabs.recent",
+   inboxRows: "t3-inbox.rows", agentsRows: "t3-agents.rows", actions: "t3-actions.actions", openTarget: "t3.openTarget", detailsItems: "t3-actions.detailsItems",
+   markdown: "t3-files.markdown",
++  // roots: { [space id]: folder } a space's pinned project root, where its new tabs start (t3-menu sets it, t3-tabs reads it).
++  roots: "t3.roots",
+ };
+ 
+ // The stamp a popup's close() writes and the control that opens it reads (justClosed in focus.js): `<mod>.closed` when the mod
+diff -ru a/t3-spaces/project.js b/t3-spaces/project.js
+--- a/t3-spaces/project.js	2026-12-17 12:33:46.881363000 -0500
++++ b/t3-spaces/project.js	2026-12-17 12:39:14.487111000 -0500
+@@ -152,10 +152,14 @@
+   return hit?.cwd || s.folder;
+ }
+ 
+-// A terminal tab where the space is now, as its mark and folder say: Herdr's tab.new alone starts where the space was made.
++// A space's project root: its pinned folder (KEY.roots, set from the space menu), else where it was made; null = its machine's home.
++export const rootOf = (s) => /** @type {Record<string, string>} */ (shared(KEY.roots) ?? {})[s.id] || s.folder || null;
++
++// A terminal tab at the space's project root, not wherever its terminals have cd'd to.
+ export const newTab = (s) => {
+   prepareSpace(s.id);
+-  return run("tab.new", { space: s.id, folder: placeOf(s, panes()) });
++  const folder = rootOf(s);
++  return run("tab.new", { space: s.id, ...(folder ? { folder } : {}) });
+ };
+ 
+ // Shared KEY.spaceIcons: [machine, folder] -> the copy's path or null, so every mod shows what one found.
+diff -ru a/t3-spaces/store.js b/t3-spaces/store.js
+--- a/t3-spaces/store.js	2026-12-17 12:33:46.881987000 -0500
++++ b/t3-spaces/store.js	2026-12-17 12:39:14.488452000 -0500
+@@ -9,6 +9,8 @@
+   home: "t3-tabs.home", unsettled: "t3-tabs.unsettled", compact: "t3-tabs.compact", recent: "t3-tabs.recent",
+   inboxRows: "t3-inbox.rows", agentsRows: "t3-agents.rows", actions: "t3-actions.actions", openTarget: "t3.openTarget", detailsItems: "t3-actions.detailsItems",
+   markdown: "t3-files.markdown",
++  // roots: { [space id]: folder } a space's pinned project root, where its new tabs start (t3-menu sets it, t3-tabs reads it).
++  roots: "t3.roots",
+ };
+ 
+ // The stamp a popup's close() writes and the control that opens it reads (justClosed in focus.js): `<mod>.closed` when the mod
+diff -ru a/t3-tabs/check-navigation.cjs b/t3-tabs/check-navigation.cjs
+--- a/t3-tabs/check-navigation.cjs	2026-12-17 12:33:46.884017000 -0500
++++ b/t3-tabs/check-navigation.cjs	2026-12-17 12:39:14.497445000 -0500
+@@ -879,7 +879,7 @@
+       assert.deepEqual(made(), [["mod.open", { name: "t3-new-menu" }]], `new:${id}: Home or a space gone takes no tab, New picks`);
+     }
+     await say("new:s2");
+-    assert.deepEqual(made(), [["tab.new", { space: "s2", folder: "/work/s2" }]], "from Home, a tab in the space named, where its terminals are");
++    assert.deepEqual(made(), [["tab.new", { space: "s2", folder: "/work/p2" }]], "from Home, a tab in the space named, at its project root");
+     f.shown.tab = "page";
+     await say("close-tab");
+     assert.deepEqual([made(), f.overlays.length], [[], 0], "a key pressed out of habit doesn't close Home");
+@@ -942,7 +942,7 @@
+       assert.deepEqual(made(), [["space.select", { id: to }]], `${command} wraps at ${from}`);
+     }
+     await say("new");
+-    assert.deepEqual(made(), [["tab.new", { space: "s2", folder: "/work/s2" }]], "elsewhere New is a tab there, where its terminals are");
++    assert.deepEqual(made(), [["tab.new", { space: "s2", folder: "/work/p2" }]], "elsewhere New is a tab there, at its project root");
+   }
+ 
+   // With the Inbox showing, the bar holds the agent in view and what's around it; the sidebar says what needs the person.
+@@ -1069,7 +1069,7 @@
+     go(other); f.agents()[0].focused = false; Object.assign(f.shown, { tab: "b1", agent: null });
+     view.frame(); f.calls.length = 0;
+     await view.handle("new:s0", f.cx);
+-    assert.deepEqual(plain(f.calls), [["tab.new", { space: "s0", folder: "/work/s0" }]], "new:<space>: a tab there");
++    assert.deepEqual(plain(f.calls), [["tab.new", { space: "s0", folder: "/work/p0" }]], "new:<space>: a tab there");
+     view.frame();
+     go(here);
+     assert.deepEqual([show("fresh").head, show("prog").head], [null, null], "new:<space>: that space alone, once there");
+@@ -1564,13 +1564,15 @@
+ // while remote spaces and checking() never probe local disk.
+ async function checkNewTabMissingFolder() {
+   {
+-    // Local active space (`new`) whose live cwd under home() no longer exists: warn with ~, no tab.new, and don't mark space fresh.
++    // Local active space (`new`) whose project root under home() no longer exists: warn with ~, no tab.new, and don't mark space fresh.
++    // New tabs start at the root, so the terminal's live cwd is neither probed nor used.
+     const f = fixture(), probed = [];
+     const tabs = f.spaces()[0].tabs;
+     tabs.splice(0, Infinity, { id: "mine", name: "mine", named: true, active: true }, { id: "prog", name: "prog", named: true, active: false });
+     f.agents()[0].tab = "mine";
+     f.panes()[0].tab = "mine";
+-    f.panes()[0].cwd = "/home/test/vanished";
++    f.panes()[0].cwd = "/work/elsewhere";
++    f.spaces()[0].folder = "/home/test/vanished";
+     f.panes().push({ pane: "p-prog", tab: "prog", terminal: "t-prog" });
+     f.slots.lists = { id: "sidebar-lists", active: "inbox" };
+     const view = f.navigation(undefined, { folderExists: async (p) => { probed.push(p); return false; } });
+@@ -1629,18 +1631,27 @@
+     await view.handle("new:s2", f.cx);
+     assert.deepEqual(probed, [], "remote spaces are never probed locally");
+     assert.deepEqual(plain(f.calls), [
+-      ["tab.new", { space: "s2", folder: "/work/s2" }],
+-      ["tab.new", { space: "s2", folder: "/work/s2" }],
++      ["tab.new", { space: "s2", folder: "/work/p2" }],
++      ["tab.new", { space: "s2", folder: "/work/p2" }],
+     ]);
+     assert.deepEqual(f.notifications, []);
+   }
+   {
++    // A pinned project root (t3.roots, the space menu's Set project root…) wins over where the space was made; a pin for another space doesn't.
++    const f = fixture(), probed = [];
++    f.state["t3.roots"] = { s0: "/home/test/pinned", s1: "/elsewhere" };
++    const view = f.navigation(undefined, { folderExists: async (p) => { probed.push(p); return true; } });
++    await view.handle("new", f.cx);
++    assert.deepEqual(probed, ["/home/test/pinned"]);
++    assert.deepEqual(plain(f.calls), [["tab.new", { space: "s0", folder: "/home/test/pinned" }]]);
++  }
++  {
+     // checking() skips folder probing.
+     const f = fixture(), probed = [];
+     const view = f.navigation(undefined, { checking: () => true, folderExists: async (p) => { probed.push(p); return false; } });
+     await view.handle("new", f.cx);
+     assert.deepEqual(probed, []);
+-    assert.deepEqual(plain(f.calls), [["tab.new", { space: "s0", folder: "/work/s0" }]]);
++    assert.deepEqual(plain(f.calls), [["tab.new", { space: "s0", folder: "/work/p0" }]]);
+   }
+   {
+     // Real folderExists via keysBlock + exec: code 1 warns, code 0 opens, thrown exec fails open.
+@@ -1649,7 +1660,7 @@
+     const send = keysBlock(f, {
+       exec: async (cmd, args) => {
+         assert.equal(cmd, "sh");
+-        assert.equal(args[3], "/work/s0");
++        assert.equal(args[3], "/work/p0");
+         if (mode === "throw") throw new Error("sh unavailable");
+         return { code: mode === "missing" ? 1 : 0, stdout: "", stderr: "" };
+       },
+@@ -1658,15 +1669,15 @@
+     assert.deepEqual(f.calls, [], "exec exit 1 blocks tab.new");
+     assert.deepEqual(plain(f.notifications.splice(0)), [{
+       title: "Folder not found",
+-      body: "/work/s0 no longer exists on this computer.",
++      body: "/work/p0 no longer exists on this computer.",
+       level: "warning",
+     }]);
+     mode = "ok";
+     await send("new");
+-    assert.deepEqual(plain(f.calls.splice(0)), [["tab.new", { space: "s0", folder: "/work/s0" }]]);
++    assert.deepEqual(plain(f.calls.splice(0)), [["tab.new", { space: "s0", folder: "/work/p0" }]]);
+     mode = "throw";
+     await send("new");
+-    assert.deepEqual(plain(f.calls.splice(0)), [["tab.new", { space: "s0", folder: "/work/s0" }]], "exec error fails open");
++    assert.deepEqual(plain(f.calls.splice(0)), [["tab.new", { space: "s0", folder: "/work/p0" }]], "exec error fails open");
+     assert.deepEqual(f.notifications, []);
+   }
+ }
+diff -ru a/t3-tabs/navigation.js b/t3-tabs/navigation.js
+--- a/t3-tabs/navigation.js	2026-12-17 12:33:46.887856000 -0500
++++ b/t3-tabs/navigation.js	2026-12-17 12:39:14.497228000 -0500
+@@ -4,7 +4,7 @@
+ import { focusAgent, focusPane } from "./zoom.js";
+ import { sidebarParts } from "./sidebar.js";
+ import { agentStep } from "./agent-step.js";
+-import { newTab, placeOf } from "./project.js";
++import { newTab, rootOf } from "./project.js";
+ import { rememberProjects } from "./projects.js";
+ import { t3Options } from "./layout-options.js";
+ import { KEY } from "./store.js";
+@@ -711,7 +711,7 @@
+         const all = spaces(), id = command.slice("new:".length), space = all.find(s => id ? s.id === id : s.active);
+         if (!space || space.id === knownHome(all)?.id) run("mod.open", { name: "t3-new-menu" });
+         else {
+-          const folder = !space.machine && !checking() ? placeOf(space, panes()) : null;
++          const folder = !space.machine && !checking() ? rootOf(space) : null;
+           if (folder && !(await checkFolder(folder))) {
+             const h = home();
+             const shown = h && (folder === h || folder.startsWith(`${h}/`) || folder.startsWith(`${h}\\`)) ? "~" + folder.slice(h.length) : folder;
+diff -ru a/t3-tabs/project.js b/t3-tabs/project.js
+--- a/t3-tabs/project.js	2026-12-17 12:33:46.888712000 -0500
++++ b/t3-tabs/project.js	2026-12-17 12:39:14.497065000 -0500
+@@ -152,10 +152,14 @@
+   return hit?.cwd || s.folder;
+ }
+ 
+-// A terminal tab where the space is now, as its mark and folder say: Herdr's tab.new alone starts where the space was made.
++// A space's project root: its pinned folder (KEY.roots, set from the space menu), else where it was made; null = its machine's home.
++export const rootOf = (s) => /** @type {Record<string, string>} */ (shared(KEY.roots) ?? {})[s.id] || s.folder || null;
++
++// A terminal tab at the space's project root, not wherever its terminals have cd'd to.
+ export const newTab = (s) => {
+   prepareSpace(s.id);
+-  return run("tab.new", { space: s.id, folder: placeOf(s, panes()) });
++  const folder = rootOf(s);
++  return run("tab.new", { space: s.id, ...(folder ? { folder } : {}) });
+ };
+ 
+ // Shared KEY.spaceIcons: [machine, folder] -> the copy's path or null, so every mod shows what one found.
+diff -ru a/t3-tabs/store.js b/t3-tabs/store.js
+--- a/t3-tabs/store.js	2026-12-17 12:33:46.889694000 -0500
++++ b/t3-tabs/store.js	2026-12-17 12:39:14.496907000 -0500
+@@ -9,6 +9,8 @@
+   home: "t3-tabs.home", unsettled: "t3-tabs.unsettled", compact: "t3-tabs.compact", recent: "t3-tabs.recent",
+   inboxRows: "t3-inbox.rows", agentsRows: "t3-agents.rows", actions: "t3-actions.actions", openTarget: "t3.openTarget", detailsItems: "t3-actions.detailsItems",
+   markdown: "t3-files.markdown",
++  // roots: { [space id]: folder } a space's pinned project root, where its new tabs start (t3-menu sets it, t3-tabs reads it).
++  roots: "t3.roots",
+ };
+ 
+ // The stamp a popup's close() writes and the control that opens it reads (justClosed in focus.js): `<mod>.closed` when the mod

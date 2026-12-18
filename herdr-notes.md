@@ -32,6 +32,8 @@ Source of truth: `~/rob/repos/herdr-config` (git). `install.sh` copies this file
 
 - A Projects list above Spaces in the Spaces view: click a project to go to its space, or create it from its template.
   Heading: save the shown space as a project; edit projects.json. Hover a row → × removes the template after a confirm dialog.
+- Collapsed by default (only the heading: count, plus a green dot if a project's space is open). Click "Projects ›" to expand/collapse;
+  state in shared key `project-spaces.open`. Bindable command: `project-spaces.toggle`.
 - Templates: `~/.config/herdr-app/project-spaces/projects.json` (per machine, not in git):
   `{"projects":[{"name","folder","machine"?,"command"|"argv","tab"?,"task"?}]}`.
 - Remote: optional `"machine"` (from `hc machine ls`). The list is local; such a project's space is made on that machine

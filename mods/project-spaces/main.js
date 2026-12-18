@@ -18,6 +18,7 @@ import { prepareSpace } from "./t3/space-arrival.js";
 const ROW = 32, STACK = 1, PITCH = ROW + STACK, HEAD = 32, PAD_TOP = 4, PAD_BOTTOM = 8, MAX_ROWS = 8;
 const BLOCK = "projects"; // this mod's block id in the layout (install.sh adds it)
 const LINKS = "project-spaces.links"; // shared: { [project key]: space id } for spaces this mod made or saved
+const OPEN = "project-spaces.open"; // shared: true while the list is expanded; unset or false, only its heading shows
 const ROOTS = "t3.roots"; // the project-root patch's pins: { [space id]: folder }, where new tabs start
 const ICONS = "mods/t3-spaces/icons";
 
@@ -75,11 +76,12 @@ export default class ProjectSpaces extends View {
     this.hot = null;
     this.overRow = null; // the row under the pointer, which shows its remove button
     this.fitted = null;
-    // The confirm dialog's Confirm runs project-spaces.remove:<project key>.
+    // The confirm dialog's Confirm runs project-spaces.remove:<project key>; project-spaces.toggle (bindable) folds the list.
     cx.spawn(async (cx) => {
       for (;;) {
         const command = await nextCommand();
         if (command.startsWith("remove:")) await this.remove(command.slice("remove:".length), cx);
+        else if (command === "toggle") this.toggle(cx);
       }
     });
     cx.spawn(async (cx) => {
@@ -268,10 +270,20 @@ export default class ProjectSpaces extends View {
     });
   }
 
-  // The block fits its rows (up to MAX_ROWS, then it scrolls). Only when the count changes, so a drag of its edge sticks.
-  fit(n) {
+  // Collapsed by default: Spaces gets the room, and the list opens when a new space from a template is wanted.
+  expanded() { return shared(OPEN) === true; }
+
+  toggle(cx) {
+    setShared(OPEN, !this.expanded());
+    this.hot = null;
+    cx.notify();
+  }
+
+  // The block fits its rows (up to MAX_ROWS, then it scrolls), or just its heading when collapsed. Only when that changes,
+  // so a drag of its edge sticks.
+  fit(n, open) {
     if (checking()) return;
-    const want = HEAD + PAD_TOP + PAD_BOTTOM + Math.min(Math.max(n, 1), MAX_ROWS) * PITCH - STACK;
+    const want = open ? HEAD + PAD_TOP + PAD_BOTTOM + Math.min(Math.max(n, 1), MAX_ROWS) * PITCH - STACK : HEAD;
     if (this.fitted === want) return;
     this.fitted = want;
     const node = findNode(layout(), BLOCK);
@@ -322,24 +334,34 @@ export default class ProjectSpaces extends View {
   render(cx) {
     const t = theme(), sp = spaces(), ps = panes(), links = shared(LINKS) ?? {};
     this.adopt(sp);
-    const { projects, error } = this.data;
-    this.fit(projects.length);
+    const { projects, error } = this.data, open = this.expanded();
+    this.fit(projects.length, open);
     const tool = (bid, label, icon, act) => tip(this, t, bid, label,
       button(t, bid, { icon: `${ICONS}/${icon}.svg`, label, size: "sm", surface: "chrome", hot: this.hot === bid })
         .on_hover(glow(this, bid)).on_click((_e, cx) => act(cx)));
     const note = (nid, text, color, act) => h_flex().id(nid).h(ROW).flex_none().px(8).gap(10).items_center().rounded(8).text_color(color)
       .when(Boolean(act), (el) => el.hover((st) => st.bg(t.hover)).on_click((_e, cx) => act(cx)))
       .child(div().min_w(0).truncate().child(text));
-    const body = error ? [note("projects-error", `projects.json: ${error}`, t.blocked, (cx) => this.edit(cx))]
+    const body = !open ? [] : error ? [note("projects-error", `projects.json: ${error}`, t.blocked, (cx) => this.edit(cx))]
       : projects.length ? projects.map((p, i) => this.row(p, this.spaceFor(p, sp, links), t, ps, i))
       : [note("projects-empty", "Save this space as a project", t.dim, (cx) => this.saveCurrent(cx))];
+    // Collapsed, the heading still shows how many projects there are, and a dot when one of their spaces is open.
+    const live = !open && projects.some((p) => this.spaceFor(p, sp, links));
+    const fold = h_flex().id("projects-fold").flex_1().min_w(0).h(HEAD).gap(6).items_center().cursor_pointer()
+      .role("button").accessibility_label(open ? "Collapse Projects" : "Expand Projects")
+      .on_hover(glow(this, "projects-fold"))
+      .on_click((_e, cx) => this.toggle(cx))
+      .child(div().text_color(this.hot === "projects-fold" ? t.foreground : t.muted).child("Projects"))
+      .child(svg(`${ICONS}/${open ? "chevron-down" : "chevron-right"}.svg`).size(12).flex_none().text_color(t.dim))
+      .when(!open && projects.length > 0, (el) => el.child(div().text_color(t.dim).child(String(projects.length))))
+      .when(live, (el) => el.child(div().size(6).rounded_full().bg(t.ansi2)));
     return v_flex().id("root").size_full().min_h(0).bg(t.chrome).text_size(14)
       .child(h_flex().id("projects-heading").h(HEAD).flex_none().pl(18).pr(8).items_center().justify_between().text_size(12).font_medium().text_color(t.dim)
-        .child(div().text_color(t.muted).child("Projects"))
+        .child(tip(this, t, "projects-fold", open ? "Collapse Projects" : "Expand Projects", fold, { delay: 600 }))
         .child(h_flex().flex_none().items_center()
           .child(tool("project-save", "Save this space as a project", "folder-plus", (cx) => this.saveCurrent(cx)))
           .child(tool("project-edit", "Edit projects.json", "square-pen", (cx) => this.edit(cx)))))
-      .child(v_flex().id("project-list").flex_1().min_h(0).overflow_y_scroll()
-        .child(v_flex().id("project-rows").w_full().flex_none().px(8).pt(PAD_TOP).pb(PAD_BOTTOM).gap(STACK).children(body)));
+      .when(open, (el) => el.child(v_flex().id("project-list").flex_1().min_h(0).overflow_y_scroll()
+        .child(v_flex().id("project-rows").w_full().flex_none().px(8).pt(PAD_TOP).pb(PAD_BOTTOM).gap(STACK).children(body))));
   }
 }

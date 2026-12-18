@@ -1,0 +1,6 @@
+# dnote identity: which project this packet is. Tool-owned; never edited by hand.
+# Copying this file into another project makes the two look like one project.
+meta:
+  schema_version: 1
+uuid: "8eccaf9a-960a-4230-af74-bc5cb9e71f1a"
+status: "active"

@@ -1,0 +1,18 @@
+# dnote state — what is true about this project now. Edited by hand (the agent drafts,
+# the user approves: nothing enters this file without a yes) and validated at every checkpoint.
+#
+#   purpose        the project's reason for being, one short paragraph (≤ ~500 chars)
+#   ground_rules   standing choices: what terms mean, what data is in/out, how work is done
+#                  name ≤ 40 · meaning ≤ 160, one double-quoted line
+#   files          index of project files, any kind: path (file, dir/, or glob) + purpose ≤ 100
+#   resources      external homes the project depends on: at (a locator) + purpose ≤ 100
+#
+# Any record may carry  see: "YYYY-MM-DD.NNNNNNNN"  pointing at the log entry with the full story.
+# Describe purpose/role, never contents or status — that is what keeps entries from drifting.
+meta:
+  schema_version: 1
+purpose: >
+  Configure the Herdr desktop app (the GUI, not the terminal TUI) the way I like it.
+ground_rules: []
+files: []
+resources: []

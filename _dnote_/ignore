@@ -1,0 +1,2 @@
+# dnote ignore — paths the user declined from `files` (gitignore syntax).
+# Written by `notes ignore <pattern>...`; consulted only by the script, never read by the agent.

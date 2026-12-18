@@ -11,3 +11,5 @@ My Herdr customizations, installed into `~/.config/herdr-app` by `install.sh`. R
 - Setup notes go in `herdr-notes.md` (installed as `~/.config/herdr-app/AGENTS.local.md`).
 - Keep this repo free of anything machine-specific: no remote machine names or hosts (`hc machine ls`), no real
   project paths (examples use `~/code/my-app`). Those live in `~/.config/herdr-app` (`projects.json`, core state), not here.
+
+@_dnote_/index.md

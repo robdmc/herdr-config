@@ -1,0 +1,11 @@
+# dnote future — open threads: work not yet done, questions not yet answered.
+# Not a task manager: no assignees, dates, priorities, status or ids. A thread is one
+# double-quoted line (≤ 300 chars) worth resuming later; a stray observation belongs in the log.
+# Threads are added only when the user asks for one ("remember to", "park this", "remind me");
+# the agent never adds one on its own initiative. Never type `last_reviewed` — clear the line
+# when you change a thread and the next checkpoint stamps it. A thread leaves this file only
+# after a closing entry lands in the log:
+#   notes checkpoint --headline ... --close-thread "<unique substring of the thread>"
+meta:
+  schema_version: 1
+open: []

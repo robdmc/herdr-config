@@ -49,16 +49,20 @@ else
 fi
 
 # 2. project-root patch -----------------------------------------------------------------------------
+# t3's update.sh doesn't install its tests (check-*.cjs), so apply only the patch's hunks for the mods' code.
+code_patch=$(mktemp)
+trap 'rm -f "$code_patch"' EXIT
+awk '/^diff /{ skip = ($0 ~ /check-[^ ]*\.cjs/) } !skip' "$patch_file" > "$code_patch"
 patch_ok=true
-if (cd "$app/mods" && patch -p1 -R -f -s --dry-run < "$patch_file" >/dev/null 2>&1); then
+if (cd "$app/mods" && patch -p1 -R -f -s --dry-run < "$code_patch" >/dev/null 2>&1); then
   echo "project-root patch: already applied"
-elif (cd "$app/mods" && patch -p1 -f -s --dry-run < "$patch_file" >/dev/null 2>&1); then
-  (cd "$app/mods" && patch -p1 -f -s < "$patch_file" >/dev/null)
+elif (cd "$app/mods" && patch -p1 -f -s --dry-run < "$code_patch" >/dev/null 2>&1); then
+  (cd "$app/mods" && patch -p1 -f -s < "$code_patch" >/dev/null)
   echo "project-root patch: applied"
 else
   patch_ok=false
   echo "project-root patch: doesn't apply cleanly to this t3 version. Fix by hand:" >&2
-  echo "  cd $app/mods && patch -p1 < $patch_file" >&2
+  echo "  cd $app/mods && patch -p1 < $patch_file   (its check-*.cjs hunks are for t3's repo; skip them)" >&2
 fi
 
 # 3. the mod ----------------------------------------------------------------------------------------

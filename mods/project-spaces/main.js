@@ -52,8 +52,12 @@ function parse(raw) {
     const d = JSON.parse(raw);
     const list = Array.isArray(d) ? d : d?.projects;
     if (!Array.isArray(list)) return { projects: [], error: 'needs a "projects" list' };
+    // Shown by name A–Z whatever machine each is on (the same name on two machines: local first, then by machine).
+    // Lowercased by hand: QuickJS has no Intl, so localeCompare ignores its options and compares code points.
+    const cmp = (x, y) => (x < y ? -1 : x > y ? 1 : 0);
+    const byName = (a, b) => cmp(a.name.toLowerCase(), b.name.toLowerCase()) || cmp(machineOf(a) ?? "", machineOf(b) ?? "");
     return { projects: list.filter((p) => p && typeof p.name === "string" && p.name.trim() && typeof p.folder === "string"
-      && (p.machine == null || typeof p.machine === "string")), error: null };
+      && (p.machine == null || typeof p.machine === "string")).sort(byName), error: null };
   } catch (e) {
     return { projects: [], error: String(e?.message ?? e) };
   }

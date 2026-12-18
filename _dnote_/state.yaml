@@ -17,7 +17,7 @@ ground_rules:
   - name: "edit-in-repo"
     meaning: "Change mods, the patch and notes here, then run install.sh (also after any t3 update); never edit installed copies in ~/.config/herdr-app"
   - name: "no-machine-specifics"
-    meaning: "Public repo: no machine names, hosts, real project paths or work identifiers; those stay in ~/.config/herdr-app"
+    meaning: "Public repo, _dnote_ included: no machine names, hosts, real project paths or work identifiers; those stay in ~/.config/herdr-app"
     see: "2026-12-18.11136245"
   - name: "templates-per-machine"
     meaning: "Project templates live in ~/.config/herdr-app/project-spaces/projects.json, never in git"
@@ -39,6 +39,9 @@ files:
   - path: patches/t3-project-root.patch
     purpose: "Patch to t3: new tabs open at the space's pinned project root"
     see: "2026-12-18.11135056"
+  - path: _dnote_/references/remote-browser-signin.md
+    purpose: "How to reach a Herdr remote whose ssh needs a browser sign-in: guarded ProxyCommand pattern"
+    see: "2026-12-18.52160242"
 resources:
   - at: "https://github.com/JinJieBeWater/herdr-t3"
     purpose: "Upstream t3 layout and mods this setup builds on and patches"

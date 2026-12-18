@@ -135,3 +135,37 @@ headline: "enrolled in dnote"
 Enrolled: purpose, three ground rules (edit-in-repo, no-machine-specifics, templates-per-machine), six files records and three resources are in state.yaml, all approved by the user. .gitignore is declined via ignore.
 Why: the earlier seed entries record the history; this marks the point the packet's state was first filled in.
 refs: _dnote_/state.yaml, entries 2026-12-18.11135056 through 2026-12-18.11137222
+
+<!-- dnote:entry 2026-12-18.52160242
+timestamp: 2026-12-18T09:29:20-05:00
+marker: finding
+parent_commit: "6b33d61"
+headline: "Remote ssh helper opened a browser tab per Herdr reconnect; now guarded"
+-->
+## 2026-12-18.52160242 · [finding] · Remote ssh helper opened a browser tab per Herdr reconnect; now guarded · 6b33d61
+
+Herdr's unattended reconnects to a remote machine run that host's ssh `ProxyCommand` on every attempt. A helper that started a browser sign-in whenever its token had expired opened about 50 sign-in tabs overnight and left 99 sign-in processes orphaned to launchd, the earliest at 02:13 and more every 20–40 min.
+
+Why it compounds: herdr-core runs `ssh -o BatchMode=yes -o ConnectTimeout=10` with stderr on a pipe. ssh kills the ProxyCommand after 10 s, but the sign-in it started keeps waiting forever, and the next retry starts another one.
+
+Fix (2026-12-18): the helper now allows one sign-in at a time (a pid lock), times it out after 10 min, runs it detached for background retries (no terminal on stderr), and opens the browser at most once per 6 h unless you run ssh from a terminal. Tested against a fake CLI: five retries gave one sign-in, the timeout freed the lock, and the throttle held. A real ssh then connected.
+
+Gotcha: GNU coreutils come first on PATH, so `stat -f %m` broke. Use `/usr/bin/stat`.
+
+refs: _dnote_/references/remote-browser-signin.md (the guards and a template); the helper itself is named by the host's ProxyCommand in ~/.ssh/config
+
+<!-- dnote:entry 2026-12-18.52160619
+timestamp: 2026-12-18T09:29:20-05:00
+marker: decision
+parent_commit: "6b33d61"
+headline: "Per-host ssh helpers stay out of git and dnote; generic pattern only"
+-->
+## 2026-12-18.52160619 · [decision] · Per-host ssh helpers stay out of git and dnote; generic pattern only · 6b33d61
+
+Per-host ssh helpers (the ProxyCommand scripts Herdr's remote connections depend on) stay out of git and out of dnote. dnote records only the generic pattern, in a reference doc anyone can adapt to a different remote.
+
+Why: such a helper names work hosts, accounts and cloud projects, and this repo, `_dnote_/` included, is public (`no-machine-specifics`). No private dotfiles repo exists for it, and the user accepted it being untracked because it is work-specific. The rejected alternative was committing it here.
+
+Consequence: on a fresh machine, recreate the helper from the reference doc's template and wire it into `~/.ssh/config` before `hc machine add`.
+
+refs: _dnote_/references/remote-browser-signin.md; ground rule no-machine-specifics

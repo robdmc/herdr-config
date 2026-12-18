@@ -13,6 +13,36 @@ meta:
   schema_version: 1
 purpose: >
   Configure the Herdr desktop app (the GUI, not the terminal TUI) the way I like it.
-ground_rules: []
-files: []
-resources: []
+ground_rules:
+  - name: "edit-in-repo"
+    meaning: "Change mods, the patch and notes here, then run install.sh (also after any t3 update); never edit installed copies in ~/.config/herdr-app"
+  - name: "no-machine-specifics"
+    meaning: "Public repo: no machine names, hosts, real project paths or work identifiers; those stay in ~/.config/herdr-app"
+    see: "2026-12-18.11136245"
+  - name: "templates-per-machine"
+    meaning: "Project templates live in ~/.config/herdr-app/project-spaces/projects.json, never in git"
+    see: "2026-12-18.11135293"
+files:
+  - path: install.sh
+    purpose: "Installs t3 if missing, reapplies the patch, copies mods and notes into ~/.config/herdr-app"
+    see: "2026-12-18.11135529"
+  - path: herdr-notes.md
+    purpose: "Setup notes for agents, installed as ~/.config/herdr-app/AGENTS.local.md"
+  - path: README.md
+    purpose: "Public write-up: what the setup does and how to install it"
+  - path: mods/project-spaces/
+    purpose: "Projects list above Spaces: opens or jumps to a space from a per-machine template"
+    see: "2026-12-18.11135293"
+  - path: mods/short-toast/
+    purpose: "Replacement toast mod that closes notifications after a few seconds"
+    see: "2026-12-18.11136004"
+  - path: patches/t3-project-root.patch
+    purpose: "Patch to t3: new tabs open at the space's pinned project root"
+    see: "2026-12-18.11135056"
+resources:
+  - at: "https://github.com/JinJieBeWater/herdr-t3"
+    purpose: "Upstream t3 layout and mods this setup builds on and patches"
+  - at: "~/.config/herdr-app/AGENTS.md (plus herdr.d.ts, gpui-kit.d.ts)"
+    purpose: "Herdr's mod API manual; Herdr overwrites it on start"
+  - at: "https://github.com/robdmc/herdr-config"
+    purpose: "This repo's public remote"

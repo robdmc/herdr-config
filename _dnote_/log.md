@@ -124,3 +124,14 @@ headline: "Custom input-highlight theme tried and reverted to default"
 Terminal theme stays at Herdr's default. On 2026-12-17 a custom theme to make typed input stand out from agent output was tried (yellow text, then an amber background) and rolled back at the user's call. Nothing from it is in the repo.
 Why: neither variant looked better than the default.
 refs: none (no commit; the experiment was outside the repo)
+
+<!-- dnote:entry 2026-12-18.11236339
+timestamp: 2026-12-17T22:07:16-05:00
+parent_commit: "93c4664"
+headline: "enrolled in dnote"
+-->
+## 2026-12-18.11236339 · enrolled in dnote · 93c4664
+
+Enrolled: purpose, three ground rules (edit-in-repo, no-machine-specifics, templates-per-machine), six files records and three resources are in state.yaml, all approved by the user. .gitignore is declined via ignore.
+Why: the earlier seed entries record the history; this marks the point the packet's state was first filled in.
+refs: _dnote_/state.yaml, entries 2026-12-18.11135056 through 2026-12-18.11137222
